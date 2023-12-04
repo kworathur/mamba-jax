@@ -4,12 +4,17 @@
 
 #pragma once
 
-#include <cub/config.cuh>
-
-#include <cub/util_ptx.cuh>
-#include <cub/util_type.cuh>
-#include <cub/block/block_raking_layout.cuh>
-// #include <cub/detail/uninitialized_copy.cuh>
+#ifndef USE_ROCM
+    #include <cub/config.cuh>
+    
+    #include <cub/util_ptx.cuh>
+    #include <cub/util_type.cuh>
+    #include <cub/block/block_raking_layout.cuh>
+    // #include <cub/detail/uninitialized_copy.cuh>
+#else
+    #include <hipcub/hipcub.hpp>
+    namespace cub = hipcub;
+#endif
 #include "uninitialized_copy.cuh"
 
 /**
@@ -46,6 +51,7 @@ __device__ __forceinline__ T ThreadReverseScanInclusive(
         inclusive = scan_op(inclusive, input[i]);
         output[i] = inclusive;
     }
+    return inclusive; 
 }
 
 /**
@@ -89,7 +95,48 @@ struct WarpReverseScan {
     //---------------------------------------------------------------------
 
     /// Whether the logical warp size and the PTX warp size coincide
-    static constexpr bool IS_ARCH_WARP = (LOGICAL_WARP_THREADS == CUB_WARP_THREADS(0));
+
+    // In hipcub, warp_threads is defined as HIPCUB_WARP_THREADS ::rocprim::warp_size()
+    // While in cub, it's defined as a macro that takes a redundant unused argument.
+    #ifndef USE_ROCM
+        #define WARP_THREADS CUB_WARP_THREADS(0)
+    #else
+        // ROCm 7.0+: HIPCUB_WARP_THREADS (rocprim::warp_size()) is no longer constexpr.
+        // We need a compile-time constant for IS_ARCH_WARP below.
+        // See: https://rocm.docs.amd.com/en/latest/about/release-notes.html
+        #if defined(__AMDGCN_WAVEFRONT_SIZE)
+            // Deprecated but still available and constexpr in ROCm 7.x
+            #define WARP_THREADS __AMDGCN_WAVEFRONT_SIZE
+        #elif defined(__gfx942__) || defined(__gfx941__) || defined(__gfx940__)
+            // AMD Instinct MI300 series (CDNA3) - 64-wide wavefronts
+            #define WARP_THREADS 64
+        #elif defined(__gfx90a__)
+            // AMD Instinct MI200 series (CDNA2) - 64-wide wavefronts
+            #define WARP_THREADS 64
+        #elif defined(__gfx908__)
+            // AMD Instinct MI100 (CDNA1) - 64-wide wavefronts
+            #define WARP_THREADS 64
+        #elif defined(__gfx906__) || defined(__gfx900__)
+            // AMD Instinct MI50/MI60 (Vega) - 64-wide wavefronts
+            #define WARP_THREADS 64
+        #elif defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__)
+            // AMD Radeon RX 7000 series (RDNA3) - 32-wide wavefronts
+            #define WARP_THREADS 32
+        #elif defined(__gfx1030__) || defined(__gfx1031__) || defined(__gfx1032__) || defined(__gfx1034__)
+            // AMD Radeon RX 6000 series (RDNA2) - 32-wide wavefronts
+            #define WARP_THREADS 32
+        #elif defined(__gfx1010__) || defined(__gfx1011__) || defined(__gfx1012__)
+            // AMD Radeon RX 5000 series (RDNA1) - 32-wide wavefronts
+            #define WARP_THREADS 32
+        #else
+            // Unknown architecture - default to 64 (CDNA/GCN)
+            // This may not be optimal for RDNA GPUs
+            #pragma message("Warning: Unknown AMD GPU architecture. Defaulting WARP_THREADS to 64. " \
+                            "For RDNA GPUs (gfx10xx/gfx11xx), this should be 32.")
+            #define WARP_THREADS 64
+        #endif
+    #endif
+    static constexpr bool IS_ARCH_WARP = (LOGICAL_WARP_THREADS == WARP_THREADS);
     /// The number of warp scan steps
     static constexpr int STEPS = cub::Log2<LOGICAL_WARP_THREADS>::VALUE;
     static_assert(LOGICAL_WARP_THREADS == 1 << STEPS);
@@ -115,7 +162,11 @@ struct WarpReverseScan {
     /// Constructor
     explicit __device__ __forceinline__
     WarpReverseScan()
-        : lane_id(cub::LaneId())
+#ifndef USE_ROCM
+        : lane_id(threadIdx.x & 0x1f)  // CUDA: 32-thread warps, mask = 31
+#else
+        : lane_id(threadIdx.x & (WARP_THREADS - 1))  // ROCm: use actual wavefront size (64 or 32)
+#endif
         , warp_id(IS_ARCH_WARP ? 0 : (lane_id / LOGICAL_WARP_THREADS))
         , member_mask(cub::WarpMask<LOGICAL_WARP_THREADS>(warp_id))
     {
@@ -318,7 +369,7 @@ struct BlockReverseScan {
             // Place thread partial into shared memory raking grid
             T *placement_ptr = BlockRakingLayout::PlacementPtr(temp_storage.raking_grid, linear_tid);
             detail::uninitialized_copy(placement_ptr, input);
-            cub::CTA_SYNC();
+            __syncthreads();
             // Reduce parallelism down to just raking threads
             if (linear_tid < RAKING_THREADS) {
                 WarpReverseScan warp_scan;
@@ -336,7 +387,7 @@ struct BlockReverseScan {
                 // Exclusive raking downsweep scan
                 ExclusiveDownsweep(scan_op, downsweep_postfix);
             }
-            cub::CTA_SYNC();
+            __syncthreads();
             // Grab thread postfix from shared memory
             exclusive_output = *placement_ptr;
 
@@ -368,7 +419,7 @@ struct BlockReverseScan {
             //     }
             // }
 
-            // cub::CTA_SYNC();
+            // __syncthreads();
 
             // // Incorporate thread block postfix into outputs
             // T block_postfix = temp_storage.block_postfix;
