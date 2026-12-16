@@ -1,21 +1,26 @@
-# Mamba
+# JAX Implementation of Mamba Blocks
 
-![Mamba](assets/selection.png "Selective State Space")
-> **Mamba: Linear-Time Sequence Modeling with Selective State Spaces**\
-> Albert Gu*, Tri Dao*\
-> Paper: https://arxiv.org/abs/2312.00752
+This repository re-implements the Mamba state space architecture in JAX to optimize the recurrent state space updates for TPU.
 
-![Mamba-2](assets/ssd_algorithm.png "State Space Dual Model")
-> **Transformers are SSMs: Generalized Models and Efficient Algorithms**\
->     **Through Structured State Space Duality**\
-> Tri Dao*, Albert Gu*\
-> Paper: https://arxiv.org/abs/2405.21060
 
-![Mamba-3](assets/mamba3.png "Inference-first State Space Model")
-> **Mamba-3: Improved Sequence Modeling using State Space Principles**\
->     **Through Structured State Space Duality**\
-> Aakash Lahoti*, Kevin Y. Li*, Berlin Chen*, Caitlin Wang*, Aviv Bick, J. Zico Kolter, Tri Dao†, Albert Gu†\
-> Paper: https://arxiv.org/abs/2603.15569
+## Getting Started
+
+Set up an SSH connection to the TPU by copying your keypair:
+
+```bash
+gcloud compute tpus tpu-vm scp  ~/.ssh/id_rsa  keshav-tpu:~/.ssh  --zone  "us-south1-a"  --project "propane-facet-351921"
+gcloud compute tpus tpu-vm ssh --zone "us-south1-a" "keshav-tpu" --project "propane-facet-351921"
+```
+SSH into the TPU and check out the repo
+
+```bash
+git clone git@github.com:kworathur/mamba.git
+cd mamba
+uv venv
+source .venv/bin/activate
+uv pip install torch_tpu
+uv pip install --no-build-isolation .
+```
 
 ## About
 
@@ -224,25 +229,6 @@ The script [benchmarks/benchmark_generation_mamba_simple.py](benchmarks/benchmar
 Other configurable options include the top-p (nucleus sampling) probability, and the softmax temperature.
 
 
-## TPU commands
-
-Cloning project code onto a TPU:
-
-```bash
-gcloud compute tpus tpu-vm scp  ~/.ssh/id_rsa  keshav-tpu:~/.ssh  --zone  "us-south1-a"  --project "propane-facet-351921"
-gcloud compute tpus tpu-vm ssh --zone "us-south1-a" "keshav-tpu" --project "propane-facet-351921"
-```
-
-Installation on TPU:
-
-```bash
-git clone git@github.com:kworathur/mamba.git
-cd mamba
-uv venv
-source .venv/bin/activate
-uv pip install torch_tpu
-uv pip install --no-build-isolation .
-```
 
 ### Examples
 
@@ -308,7 +294,9 @@ If you are on ROCm 6.0, run the following steps to avoid errors during compilati
 
 ## Citation
 
-If you use this codebase, or otherwise find our work valuable, please cite Mamba:
+
+The PyTorch implementation from the original series of papers has been kept in this repo. Citations are included below for reference.
+
 ```
 @article{mamba,
   title={Mamba: Linear-Time Sequence Modeling with Selective State Spaces},
