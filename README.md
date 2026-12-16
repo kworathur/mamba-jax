@@ -229,7 +229,6 @@ The script [benchmarks/benchmark_generation_mamba_simple.py](benchmarks/benchmar
 Other configurable options include the top-p (nucleus sampling) probability, and the softmax temperature.
 
 
-
 ### Examples
 
 To test generation latency (e.g. batch size = 1) with different sampling strategies:
