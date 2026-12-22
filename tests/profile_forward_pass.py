@@ -1,6 +1,5 @@
 """
-Test that Mamba PyTorch code runs natively on TPU with minimal modifications and 
-profile a naive forward pass of a single mamba block.
+Profile a sequential forward pass of a single Mamba block at increasing block sizes
 """
 from pathlib import Path
 import torch
@@ -20,22 +19,12 @@ with torch.no_grad():
     model = Mamba(
         # This module uses roughly 3 * expand * d_model^2 parameters
         d_model=dim, # Model dimension d_model
-        d_state=16,  # SSM state expansion factor
+        d_state=16,
         d_conv=4,    # Local convolution width
         expand=2,
         use_fast_path=False,
         layer_idx=0).to("tpu")
-    inference_params = InferenceParams(max_seqlen=length, max_batch_size=batch, seqlen_offset=1)
-    # warm-up
-    y_ts = []
-    for i in range(length):
-            y = model(x[:, i: i +1, :], inference_params)
-            y_ts.append(y)
-    y = torch.stack(y_ts, dim=1)
-    torch.accelerator.synchronize()
-
-    y_ts = []
-    inference_params = InferenceParams(max_seqlen=length, max_batch_size=batch, seqlen_offset=1)        
+    
     with torch.profiler.profile(
         activities=[
             torch.profiler.ProfilerActivity.CPU,
@@ -49,9 +38,8 @@ with torch.no_grad():
         ),
         on_trace_ready=torch.profiler.tensorboard_trace_handler(log_dir)
     ) as prof:
-        with torch.profiler.record_function(f"mamba_seq_encode"):
-            for i in range(length):
-                    y_t = model(x[:, i:i + 1, :], inference_params)
-                    y_ts.append(y_t)
-            y = torch.stack(y_ts, dim=1)
-            torch.accelerator.synchronize()
+        for step in range(10):
+            with torch.profiler.record_function(f"mamba_seq_encode"):
+                output = model(x)
+            prof.step()
+        torch.accelerator.synchronize()

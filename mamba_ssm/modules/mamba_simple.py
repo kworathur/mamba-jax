@@ -28,7 +28,7 @@ if torch.cuda.is_available():
         pass
 
 
-@torch.compile
+
 def seq_encode_scan(seqlen, dA, h, dB, x, C, D, z, act, out_proj):
     intermediate_states = []
     # implement the recurrent sequence encoding
@@ -44,15 +44,10 @@ def seq_encode_scan(seqlen, dA, h, dB, x, C, D, z, act, out_proj):
 
     y = y + D.to(h.dtype).view(1, -1, 1) * x
     y = y * act(z)
-
-    # if ssm_state is not None:
-    #     y, last_state = y
-    #     ssm_state.copy_(last_state)
     
     y = rearrange(y, "b d l -> b l d")
     out = out_proj(y)
     return out
-
 
 class Mamba(nn.Module):
     def __init__(
@@ -209,8 +204,8 @@ class Mamba(nn.Module):
             dt, B, C = torch.split(x_dbl, [self.dt_rank, self.d_state, self.d_state], dim=-1)
             dt = self.dt_proj.weight @ dt.t()
             dt = rearrange(dt, "d (b l) -> b l d", l=seqlen) # dt is just a scalar for each input (shared across channels)
-            B = rearrange(B, "(b l) dstate -> b l dstate", l=seqlen)
-            C = rearrange(C, "(b l) dstate -> b l dstate", l=seqlen) # C is a (B, N, L) tensor
+            B = rearrange(B, "(b l) dstate -> b l dstate", l=seqlen).contiguous()
+            C = rearrange(C, "(b l) dstate -> b l dstate", l=seqlen).contiguous() # C is a (B, N, L) tensor
             
             assert self.activation in ["silu", "swish"]
 
