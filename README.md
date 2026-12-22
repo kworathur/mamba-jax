@@ -14,11 +14,16 @@ gcloud compute tpus tpu-vm ssh --zone "us-south1-a" "keshav-tpu" --project "prop
 SSH into the TPU and check out the repo
 
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.local/bin/env
+uv python install 3.12
 git clone git@github.com:kworathur/mamba.git
 cd mamba
+git-lfs install
 uv venv
 source .venv/bin/activate
-uv pip install torch_tpu
+uv pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+uv pip install torch_tpu==0.2.0
 uv pip install --no-build-isolation .
 ```
 
